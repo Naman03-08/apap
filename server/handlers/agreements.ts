@@ -13,6 +13,7 @@ import {
     InvalidIdentifierError,
     InvalidPayloadError,
     ServiceError,
+    TemplateDuplicateError,
     ValidationError,
 } from '../services/errors';
 import {
@@ -28,7 +29,7 @@ import {
 } from '../services/agreementService';
 import { matchAnyUri, templateUriCandidates, uriStartsWithScheme } from '../services/templateUri';
 import { buildAgreementLegalContext, getAgreementTerms, resolvePublicBaseUrl } from '../services/lcpService';
-import { assertTemplateRowIsValid, loadValidatedTemplateArchive } from '../services/templateService';
+import { assertTemplateRowIsValid, insertTemplate, loadValidatedTemplateArchive } from '../services/templateService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 import { agreementToConcerto } from './concertoSerialization';
@@ -97,12 +98,10 @@ router.post('/', asyncHandler(async (req, res) => {
                     const newDbTemplateRow = extractTemplateForDatabase(apTemplate, templateUri, currentHash);
                     await assertTemplateRowIsValid(newDbTemplateRow);
                     try {
-                        await db.insert(DbTemplate)
-                            .values(newDbTemplateRow)
-                            .onConflictDoNothing({ target: DbTemplate.hash });
+                        await insertTemplate(db, newDbTemplateRow);
                     } catch (err: unknown) {
                         // Handle Postgres unique constraint violation (code 23505) directly or wrapped in DrizzleQueryError
-                        if (isUniqueViolation(err)) {
+                        if (err instanceof TemplateDuplicateError || isUniqueViolation(err)) {
                             const conflictRows = await db
                                 .select()
                                 .from(DbTemplate)
@@ -113,6 +112,8 @@ router.post('/', asyncHandler(async (req, res) => {
                             // an archive that was never stored (#360).
                             if (conflictRows.length > 0) {
                                 currentHash = conflictRows[0].hash ?? null;
+                            } else {
+                                throw err;
                             }
                         } else {
                             throw err;

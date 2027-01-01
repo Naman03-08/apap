@@ -49,6 +49,9 @@ describe('templates given only text.templateMark', () => {
         app.use(express.json({ limit: '10mb' }));
         app.use((_req, res, next) => {
             res.locals.db = {
+                transaction: async (callback: any) => callback(res.locals.db),
+                execute: async (): Promise<void> => undefined,
+                select: () => ({ from: () => ({ where: () => ({ limit: async (): Promise<never[]> => [] }) }) }),
                 insert: () => ({ values: (row: any) => ({ returning: async () => [{ id: 1, ...row }] }) }),
             };
             next();

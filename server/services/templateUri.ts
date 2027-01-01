@@ -104,6 +104,20 @@ export function templateUriCandidates(reference: string | null | undefined): str
 }
 
 /**
+ * Candidates for registration conflicts, including a relationship's raw
+ * fragment. Lookup of a literal percent escape may include that raw spelling
+ * even when decoding the relationship would give a different identifier.
+ */
+export function templateUriConflictCandidates(uri: string): string[] {
+    const candidates = templateUriCandidates(uri);
+    if (uri.startsWith(TEMPLATE_RELATIONSHIP_PREFIX)) {
+        const rawIdentifier = uri.slice(TEMPLATE_RELATIONSHIP_PREFIX.length);
+        candidates.push(...templateUriCandidates(rawIdentifier));
+    }
+    return [...new Set(candidates)];
+}
+
+/**
  * Builds the deduplicated list of equivalent SharedModel URI forms in priority
  * order for lookup between `SharedModel.uri` and `Template.templateModel.sharedModel`.
  */

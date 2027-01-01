@@ -9,9 +9,10 @@ import {
     assertTemplateContentImmutable,
     assertTemplateNotInUse,
     createTemplateFromArchive,
+    insertTemplate,
     listTemplatesPaged,
 } from '../services/templateService';
-import { InvalidPayloadError, ServiceError } from '../services/errors';
+import { DuplicateResourceError, InvalidPayloadError, ServiceError, TemplateDuplicateError } from '../services/errors';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
 import { templateToConcerto } from './concertoSerialization';
@@ -106,6 +107,14 @@ const crudRouter = buildCrudRouter({
     // cited by `uri` (for directly-posted ones) — either way a template's
     // content is not supposed to change after creation. A new version is a
     // new template, not an edit in place. See templateService.ts.
+    createService: async (db, body) => {
+        try {
+            return await insertTemplate(db, body);
+        } catch (err) {
+            if (err instanceof TemplateDuplicateError) throw new DuplicateResourceError('Template', err);
+            throw err;
+        }
+    },
     guardUpdate: (existing, body) => assertTemplateContentImmutable(existing, body),
     guardDelete: (existing, db) => assertTemplateNotInUse(existing, db),
     listService: (context, opts) => listTemplatesPaged(context, opts),

@@ -25,9 +25,11 @@ import { templateFromDatabase } from './templatebuilder';
 import { SharedModel, Template, Agreement } from '../db/schema';
 import { globalErrorHandler } from '../middleware/errorHandler';
 import { createLegacyPolicyContext } from '../services/policy';
+import { buildAgreementLegalContext } from '../services/lcpService';
 import { InvalidPayloadError, ValidationError } from '../services/errors';
 import {
     SHARED_MODEL_RELATIONSHIP_PREFIX,
+    TEMPLATE_RELATIONSHIP_PREFIX,
     sharedModelUriCandidates,
     templateNeedsSharedModel,
 } from '../services/templateUri';
@@ -55,6 +57,7 @@ function createMockDb(seed: { sharedModels?: any[]; templates?: any[]; agreement
 
     const db: any = {
         tables,
+        execute: async (): Promise<void> => undefined,
         select: () => {
             let tbl: unknown;
             let cond: SQL | undefined;
@@ -248,6 +251,49 @@ describe('HTTP routes with SharedModel-linked templates', () => {
         app.use(globalErrorHandler);
         return app;
     }
+
+    it.each([false, true])('rejects an equivalent template URI (wrapped first: %s) without changing signing terms', async (wrappedFirst) => {
+        const db = createMockDb();
+        const app = buildApp(db);
+        const bare = 'ap://alias-test@1.0.0';
+        const wrapped = TEMPLATE_RELATIONSHIP_PREFIX + encodeURIComponent(bare);
+        const original = wrappedFirst ? wrapped : bare;
+        const alias = wrappedFirst ? bare : wrapped;
+        const protocol = 'org.accordproject.protocol@1.0.0.';
+        const payload = {
+            $class: protocol + 'Template',
+            uri: original,
+            author: 'Accord Project',
+            version: '1.0.0',
+            license: 'Apache-2.0',
+            metadata: { $class: protocol + 'TemplateMetadata', runtime: 'typescript', template: 'clause', cicero: '^2.0.0' },
+            templateModel: { $class: protocol + 'TemplateModel', typeName: 'org.example@1.0.0.Clause', model: { $class: protocol + 'CtoModel', ctoFiles: [{ $class: protocol + 'CtoFile', filename: 'model.cto', contents: INLINE_CTO }] } },
+            text: { $class: protocol + 'Text', templateText: 'Original terms {{amount}}' },
+        };
+        expect(await request(app).post('/templates').send(payload)).toMatchObject({ status: 200 });
+        expect((await request(app).post('/agreements').send({
+            $class: protocol + 'Agreement',
+            uri: 'apap://agreements/alias-test',
+            template: bare,
+            agreementStatus: 'SIGNING',
+            data: { $class: 'org.example@1.0.0.Clause', amount: 42 },
+        })).status).toBe(200);
+        const before = await request(app).get('/agreements/1/terms');
+        expect(before.status).toBe(200);
+        expect(before.text).toContain('Original terms');
+        const beforeContext = await buildAgreementLegalContext(db, 1, 'https://apap.example');
+        expect(beforeContext.atrHash).toMatch(/^0x[0-9a-f]{64}$/);
+        const duplicate = await request(app).post('/templates').send({
+            ...payload, uri: alias, text: { $class: protocol + 'Text', templateText: 'Different terms {{amount}}' },
+        });
+        expect(duplicate.status).toBe(409);
+        expect(duplicate.body.error.code).toBe('DUPLICATE_RESOURCE');
+        const after = await request(app).get('/agreements/1/terms');
+        expect(after.status).toBe(200);
+        expect(after.text).toEqual(before.text);
+        expect((await buildAgreementLegalContext(db, 1, 'https://apap.example')).atrHash).toBe(beforeContext.atrHash);
+        expect((await request(app).post('/templates').send({ ...payload, uri: 'ap://different@1.0.0' })).status).toBe(200);
+    });
 
     it('creates a SharedModel-linked template and runs convert + trigger end-to-end', async () => {
         const db = createMockDb({

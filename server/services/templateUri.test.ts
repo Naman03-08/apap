@@ -21,6 +21,7 @@ import {
     templateUriFromReference,
     normalizeAgreementTemplateReference,
     templateUriCandidates,
+    templateUriConflictCandidates,
     sharedModelUriCandidates,
     templateNeedsSharedModel,
     matchAnyUri,
@@ -217,5 +218,15 @@ describe('matchAnyUri', () => {
 
         const agreementCond = matchAnyUri(Agreement.template, ['a', 'b', 'c']);
         expect(dialect.sqlToQuery(agreementCond!).sql).toBe('"Agreement"."template" in ($1, $2, $3)');
+    });
+});
+
+describe('templateUriConflictCandidates', () => {
+    it('checks raw and decoded relationship spellings without decoding bare identifiers', () => {
+        const bare = 'ap://literal%20escape@1.0.0';
+        const raw = TEMPLATE_RELATIONSHIP_PREFIX + bare;
+        const encoded = TEMPLATE_RELATIONSHIP_PREFIX + encodeURIComponent(bare);
+        expect(templateUriConflictCandidates(raw)).toEqual(expect.arrayContaining([bare, encoded]));
+        expect(templateUriConflictCandidates(bare)).not.toContain('ap://literal escape@1.0.0');
     });
 });

@@ -51,6 +51,7 @@ describe('templateValidation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedTemplateService.insertTemplate.mockResolvedValue({ id: 1 } as any);
     app = express();
     app.use(express.json());
     // Create mock DB middleware just like agreements.test.ts

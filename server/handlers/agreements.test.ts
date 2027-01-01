@@ -133,6 +133,7 @@ describe('Agreements Router - POST /:id/trigger', () => {
             values: jest.fn().mockReturnThis(),
             onConflictDoNothing: jest.fn().mockReturnThis(),
             returning: jest.fn().mockReturnThis(),
+            execute: jest.fn(async () => undefined),
             transaction: jest.fn().mockImplementation(async (callback: any) => callback(mockDb)),
         };
 
@@ -723,7 +724,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]); 
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
             // Utilize actual extraction logic to verify data integrity
             const actualTemplateBuilder = jest.requireActual('../handlers/templatebuilder') as any;
@@ -847,7 +848,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -884,7 +885,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -926,7 +927,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
             const valModule = require('./concertovalidation');
             const actual = jest.requireActual('./concertovalidation') as any;
@@ -1025,13 +1026,14 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.where.mockReturnValue(mockDb);
             mockDb.limit
                 .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([])
                 .mockResolvedValueOnce([{ id: 15, hash: 'concurrent-hash-456' }]);
 
             mockDb.insert = jest.fn((table: any) => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(failure)
+                            returning: (jest.fn() as any).mockRejectedValue(failure)
                         })
                     };
                 }
@@ -1128,13 +1130,14 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.where.mockReturnValue(mockDb);
             mockDb.limit
                 .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([])
                 .mockResolvedValueOnce([{ id: 16, hash: null }]);
 
             mockDb.insert = jest.fn((table: any) => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(pgUnique)
+                            returning: (jest.fn() as any).mockRejectedValue(pgUnique)
                         })
                     };
                 }
@@ -1163,7 +1166,7 @@ describe('POST / - Agreement Creation with External Template', () => {
             mockDb.select.mockReturnValue(mockDb);
             mockDb.from.mockReturnValue(mockDb);
             mockDb.where.mockReturnValue(mockDb);
-            mockDb.limit.mockResolvedValueOnce([]);
+            mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 
             const dbConnError: any = new Error('Database connection failed');
             dbConnError.code = 'ECONNREFUSED';
@@ -1172,7 +1175,7 @@ describe('POST / - Agreement Creation with External Template', () => {
                 if (table === Template) {
                     return {
                         values: jest.fn().mockReturnValue({
-                            onConflictDoNothing: (jest.fn() as any).mockRejectedValue(dbConnError)
+                            returning: (jest.fn() as any).mockRejectedValue(dbConnError)
                         })
                     };
                 }

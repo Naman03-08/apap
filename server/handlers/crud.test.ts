@@ -1501,13 +1501,15 @@ describe('POST / happy path', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         dbMock = {
+            transaction: jest.fn((cb: any) => cb(dbMock)),
+            execute: jest.fn<any>().mockResolvedValue(undefined),
             insert: jest.fn().mockReturnThis(),
             values: jest.fn().mockReturnThis(),
             returning: jest.fn<any>().mockResolvedValue([{ id: 42, uri: 'apap://new' }]),
             select: jest.fn().mockReturnThis(),
             from: jest.fn().mockReturnThis(),
             where: jest.fn().mockReturnThis(),
-            limit: jest.fn().mockReturnThis(),
+            limit: jest.fn<any>().mockResolvedValue([]),
             offset: jest.fn().mockReturnThis(),
             orderBy: jest.fn().mockReturnThis(),
             update: jest.fn().mockReturnThis(),

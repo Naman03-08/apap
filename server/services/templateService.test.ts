@@ -150,6 +150,8 @@ function toTemplateRow(t: TemplateFixture, id: number): any {
 function createMockDb() {
     const mock: any = {
         _returnValue: [] as any[],
+        transaction: jest.fn(async (callback: any) => callback(mock)),
+        execute: jest.fn(async () => undefined),
         select: jest.fn().mockReturnThis(),
         from: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
@@ -349,11 +351,19 @@ describe('templateService', () => {
     describe('createTemplate', () => {
         it('inserts and returns the new template', async () => {
             const row = toTemplateRow(lateDeliveryTemplate, 10);
-            db._setReturn([row]);
+            db.returning.mockResolvedValueOnce([row]);
 
             const result = await createTemplate(context(db), lateDeliveryTemplate);
             expect(result.id).toBe(10);
             expect(db.insert).toHaveBeenCalled();
+        });
+
+        it('rejects an equivalent URI without inserting a second row', async () => {
+            db._setReturn([{ id: 7 }]);
+            await expect(createTemplate(context(db), lateDeliveryTemplate)).rejects.toBeInstanceOf(TemplateDuplicateError);
+            expect(db.insert).not.toHaveBeenCalled();
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(db.execute).toHaveBeenCalledTimes(1);
         });
 
         it.each([
@@ -619,7 +629,7 @@ describe('templateService', () => {
             let selectCalls = 0;
             db.then = function (onFulfilled: any, onRejected: any) {
                 selectCalls += 1;
-                const value = selectCalls === 1 ? [] : [existingRow];
+                const value = selectCalls <= 2 ? [] : [existingRow];
                 return Promise.resolve(value).then(onFulfilled, onRejected);
             };
             db.returning = jest.fn(() => Promise.reject(failure));
@@ -627,7 +637,7 @@ describe('templateService', () => {
             const result = await createTemplateFromArchive(context(db), archive);
 
             expect(result).toEqual(existingRow);
-            expect(selectCalls).toBe(2);
+            expect(selectCalls).toBe(3);
         });
 
         it('propagates the typed duplicate if archive recovery finds no matching hash', async () => {
@@ -638,7 +648,7 @@ describe('templateService', () => {
             await expect(createTemplateFromArchive(context(db), buildArchive())).rejects.toMatchObject({
                 code: 'TEMPLATE_DUPLICATE', statusCode: 409, cause: failure,
             });
-            expect(db.select).toHaveBeenCalledTimes(2);
+            expect(db.select).toHaveBeenCalledTimes(3);
         });
 
         it('does not retry unrelated archive insert failures', async () => {
@@ -646,7 +656,7 @@ describe('templateService', () => {
             db._setReturn([]);
             db.returning.mockRejectedValue(failure);
             await expect(createTemplateFromArchive(context(db), buildArchive())).rejects.toBe(failure);
-            expect(db.select).toHaveBeenCalledTimes(1);
+            expect(db.select).toHaveBeenCalledTimes(2);
         });
     });
 

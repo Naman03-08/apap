@@ -534,6 +534,11 @@ creation. `PUT /templates/:id` always rejects with `409 TEMPLATE_IMMUTABLE`
 unless the body is a no-op resend of the template's current values — there is
 no allowlist of "safe to edit" fields, unlike agreements' immutability guard.
 
+Creating a new template with a URI that conflicts with an existing template's
+bare or Concerto relationship spelling returns HTTP 409. This prevents a new
+registration from changing which template an existing agreement resolves to.
+Existing stored URIs are not rewritten.
+
 There's no partial-patch semantics on `PUT` — the body must be a complete,
 Concerto-valid Template (same shape as "Creating a Template" above). A
 partial body like `{ "description": "a new description" }` never reaches

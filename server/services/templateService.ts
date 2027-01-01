@@ -3,7 +3,7 @@ import zlib from 'zlib';
 import AdmZip from 'adm-zip';
 import { Template as ApTemplate } from '@accordproject/cicero-core';
 import { Agreement, SharedModel, Template } from '../db/schema';
-import type { DbExecutor } from '../db/client';
+import type { Database, DbExecutor } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
 import { extractTemplateForDatabase } from '../handlers/templatebuilder';
 import { concertoValidation } from '../handlers/concertovalidation';
@@ -19,7 +19,7 @@ import {
     ServiceError,
 } from './errors';
 import { authorize, type PolicyContext } from './policy';
-import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates } from './templateUri';
+import { matchAnyUri, sharedModelUriCandidates, templateUriCandidates, templateUriConflictCandidates } from './templateUri';
 
 // The exact cicero-core version this server parses/executes `.cta` archives
 // with (server/package.json's direct dependency, not a nested copy pulled in
@@ -155,10 +155,27 @@ export async function createTemplate(
     data: TemplateInsert,
 ): Promise<TemplateRow> {
     await authorize(context, 'templates:create', { type: 'template', id: data.uri });
-    const { db } = context;
+    return insertTemplate(context.db, data);
+}
+
+/** Keep equivalent URI spellings from creating distinct template records. All
+ * template insertion paths use this transaction; the table lock makes the
+ * existence check and insert atomic, including for concurrent alias requests.
+ * Existing records are left untouched.
+ */
+export async function insertTemplate(db: Database, data: TemplateInsert): Promise<TemplateRow> {
     try {
-        const rows = await db.insert(Template).values(data).returning();
-        return rows[0];
+        return await db.transaction(async (tx) => {
+            await tx.execute(sql`LOCK TABLE "Template" IN SHARE ROW EXCLUSIVE MODE`);
+            const aliases = templateUriConflictCandidates(data.uri);
+            const existing = await tx.select({ id: Template.id }).from(Template)
+                .where(matchAnyUri(Template.uri, aliases)).limit(1);
+            if (existing.length > 0) {
+                throw new TemplateDuplicateError(data.uri);
+            }
+            const rows = await tx.insert(Template).values(data).returning();
+            return rows[0];
+        });
     } catch (err: unknown) {
         if (!(err instanceof ServiceError) && isUniqueViolation(err)) {
             throw Object.assign(new TemplateDuplicateError(data.uri), { cause: err });

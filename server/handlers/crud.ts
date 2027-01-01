@@ -389,6 +389,8 @@ interface CrudRouterOptions<T extends PgTable<any> & TableWithId> {
     validateBody?: InsertValidator;
     transformResponse?: (item: any) => any;
     transformRequest?: (req: Request) => any;
+    // Optional shared insertion service, called after the standard body validation.
+    createService?: (db: any, body: any) => Promise<any>;
     // Runs on PUT /:id, after body validation and before the row is written,
     // with the row's current DB state and the (validated, transformed)
     // request body. Throw a ServiceError to reject the update — e.g.
@@ -589,6 +591,7 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
     validateBody,
     transformResponse,
     transformRequest,
+    createService,
     guardUpdate,
     guardDelete,
     listService,
@@ -777,10 +780,9 @@ export function buildCrudRouter<T extends PgTable<any> & TableWithId>({
 
                 let inserted;
                 try {
-                    inserted = await res.locals.db
-                        .insert(table)
-                        .values(req.body)
-                        .returning();
+                    inserted = createService
+                        ? [await createService(res.locals.db, req.body)]
+                        : await res.locals.db.insert(table).values(req.body).returning();
                 } catch (error: any) {
                     if (!(error instanceof ServiceError) && isUniqueViolation(error)) {
                         throw new DuplicateResourceError(typeName, error);
